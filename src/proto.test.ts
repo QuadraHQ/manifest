@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { decode, encode, get, int, str } from "./proto";
+import { all, encode, get, int, str } from "./proto";
 
 test("encodes the protobuf spec examples", () => {
   expect([...encode([[1, 150]])]).toEqual([0x08, 0x96, 0x01]);
@@ -14,7 +14,7 @@ test("round-trips scalars, strings, bytes, nested and repeated fields", () => {
     [4, true],
     [5, "héllo"],
     [6, new Uint8Array([0, 255])],
-    [7, [[1, [[3, 42n]]], [2, "deep"]]],
+    [7, [[1, [[3, 42n]]], [2, "deep"], [4, [[1, "x"]]], [4, [[1, "y"]]]]],
     [8, "a"],
     [8, "b"],
   ]);
@@ -26,8 +26,10 @@ test("round-trips scalars, strings, bytes, nested and repeated fields", () => {
   expect([...(get(buf, 6) as Uint8Array)]).toEqual([0, 255]);
   expect(int(buf, 7, 1, 3)).toBe(42n);
   expect(str(buf, 7, 2)).toBe("deep");
-  expect(decode(buf).get(8)!.map((v) => new TextDecoder().decode(v as Uint8Array))).toEqual(["a", "b"]);
+  expect(all(buf, 8).map((v) => new TextDecoder().decode(v))).toEqual(["a", "b"]);
+  expect(all(buf, 7, 4).map((m) => str(m, 1))).toEqual(["x", "y"]);
   expect(get(buf, 99)).toBeUndefined();
+  expect(all(buf, 99, 1)).toEqual([]);
 });
 
 test("reads fixed64 and skips groups", () => {
@@ -38,11 +40,11 @@ test("reads fixed64 and skips groups", () => {
     0x62, 0x01, 0x78,
   ]);
   expect(int(buf, 7)).toBe(0x0102030405060708n);
-  expect(decode(buf).has(2)).toBe(false);
+  expect(get(buf, 2)).toBeUndefined();
   expect(str(buf, 12)).toBe("x");
 });
 
 test("rejects truncated input", () => {
-  expect(() => decode(Uint8Array.from([0x12, 0x05, 0x61]))).toThrow();
-  expect(() => decode(Uint8Array.from([0x08, 0x96]))).toThrow();
+  expect(() => get(Uint8Array.from([0x12, 0x05, 0x61]), 2)).toThrow();
+  expect(() => get(Uint8Array.from([0x08, 0x96]), 1)).toThrow();
 });

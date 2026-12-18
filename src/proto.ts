@@ -21,7 +21,7 @@ export function encode(fields: Field[]): Uint8Array {
   return Uint8Array.from(out);
 }
 
-export function decode(buf: Uint8Array): Map<number, Raw[]> {
+function decode(buf: Uint8Array): Map<number, Raw[]> {
   const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   const fields = new Map<number, Raw[]>();
   let i = 0;
@@ -79,6 +79,12 @@ export function get(buf: Uint8Array, ...path: number[]): Raw | undefined {
     value = decode(value).get(n)?.at(-1);
   }
   return value;
+}
+
+export function all(buf: Uint8Array, ...path: number[]): Uint8Array[] {
+  const parent = get(buf, ...path.slice(0, -1));
+  if (!(parent instanceof Uint8Array)) return [];
+  return (decode(parent).get(path.at(-1)!) ?? []).filter((v) => v instanceof Uint8Array);
 }
 
 export function int(buf: Uint8Array, ...path: number[]): bigint | undefined {
