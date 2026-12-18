@@ -7,7 +7,7 @@ This is an HTTP server that serves as a manifest for certain components of Quadr
 
 ## Setup
 
-You need two things:
+You need:
 
 - Google AAS token
 
