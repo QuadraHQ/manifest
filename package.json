@@ -1,5 +1,5 @@
 {
-  "name": "quadra-update-server",
+  "name": "quadra-manifest",
   "private": true,
   "type": "module",
   "scripts": {

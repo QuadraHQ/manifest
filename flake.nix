@@ -1,5 +1,5 @@
 {
-  description = "quadra-update-server dev shell";
+  description = "quadra-manifest dev shell";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 

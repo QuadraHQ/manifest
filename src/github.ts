@@ -3,7 +3,7 @@ export async function latestRelease(token: string): Promise<Response> {
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
-      "User-Agent": "quadra-update-server",
+      "User-Agent": "quadra-manifest",
     },
   });
   if (!res.ok) throw new Error(`GitHub ${res.status}: ${await res.text()}`);
