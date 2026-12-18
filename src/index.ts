@@ -1,4 +1,5 @@
 import { latestRelease } from "./github";
+import { robloxApk } from "./play";
 
 export interface Env {
   GITHUB_TOKEN?: string;
@@ -16,6 +17,8 @@ function need(env: Env, key: keyof Env): string {
 
 const routes: Record<string, (env: Env) => Promise<Response>> = {
   "GET /rosemary/latest": (env) => latestRelease(need(env, "GITHUB_TOKEN")),
+  "GET /roblox/apk": async (env) =>
+    Response.json(await robloxApk(need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN"))),
 };
 
 export default {
