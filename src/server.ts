@@ -1,5 +1,5 @@
-import { memoryStore, REFRESH_MS, refreshAll } from "./cache";
-import { notFound, routes, sources, type Env } from "./index";
+import { memoryStore, refreshAll } from "./cache";
+import { notFound, routes, SCHEDULES, sources, type Env } from "./index";
 
 const env = process.env as Env;
 const store = memoryStore();
@@ -10,4 +10,6 @@ Bun.serve({
   fetch: notFound,
 });
 
-setInterval(() => refreshAll(store, sources(env)), REFRESH_MS);
+for (const [group, { ms }] of Object.entries(SCHEDULES)) {
+  setInterval(() => refreshAll(store, sources(env)[group as keyof typeof SCHEDULES]), ms);
+}

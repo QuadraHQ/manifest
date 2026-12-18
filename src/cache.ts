@@ -5,8 +5,6 @@ export interface Store {
 
 export type Source = () => Promise<string>;
 
-export const REFRESH_MS = 4 * 60 * 60 * 1000;
-
 export function memoryStore(): Store {
   const map = new Map<string, string>();
   return {

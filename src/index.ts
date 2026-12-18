@@ -41,12 +41,23 @@ function guard(handler: Handler): Handler {
   };
 }
 
-export function sources(env: Env): Record<string, Source> {
+const MINUTE = 60 * 1000;
+
+// Each cron must also be listed in wrangler.jsonc triggers.crons.
+export const SCHEDULES = {
+  rosemary: { cron: "0 */4 * * *", ms: 240 * MINUTE },
+  // shortcut: 30 min is the longest token age proven valid so far, raise it once the full lifetime is measured.
+  roblox: { cron: "*/30 * * * *", ms: 30 * MINUTE },
+} as const;
+
+type Group = keyof typeof SCHEDULES;
+
+export function sources(env: Env): Record<Group, Record<string, Source>> {
   const roblox = (arch: Arch): Source => async () =>
     JSON.stringify(await robloxApk(arch, need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN")));
   return {
-    rosemary: () => latestRelease(need(env, "GITHUB_TOKEN")),
-    ...Object.fromEntries(Object.keys(ARCHES).map((a) => [`roblox:${a}`, roblox(a as Arch)])),
+    rosemary: { rosemary: () => latestRelease(need(env, "GITHUB_TOKEN")) },
+    roblox: Object.fromEntries(Object.keys(ARCHES).map((a) => [`roblox:${a}`, roblox(a as Arch)])),
   };
 }
 
@@ -55,7 +66,7 @@ const json = (body: string) => new Response(body, { headers: { "Content-Type": "
 export const notFound = () => Response.json({ error: "not found" }, { status: 404 });
 
 export function routes(env: Env, store: Store): Record<string, { GET: Handler }> {
-  const source = sources(env);
+  const source = Object.assign({}, ...Object.values(sources(env))) as Record<string, Source>;
   const serve = (key: string) => cached(store, key, source[key]!).then(json);
   return {
     "/rosemary/latest": { GET: guard(() => serve("rosemary")) },
@@ -69,7 +80,8 @@ export default {
     const handler = route?.[req.method as keyof typeof route];
     return handler ? handler(req) : notFound();
   },
-  scheduled(_controller: unknown, env: WorkerEnv, ctx: { waitUntil(promise: Promise<unknown>): void }): void {
-    ctx.waitUntil(refreshAll(env.CACHE, sources(env)));
+  scheduled(controller: { cron: string }, env: WorkerEnv, ctx: { waitUntil(promise: Promise<unknown>): void }): void {
+    const group = (Object.keys(SCHEDULES) as Group[]).find((g) => SCHEDULES[g].cron === controller.cron);
+    if (group) ctx.waitUntil(refreshAll(env.CACHE, sources(env)[group]));
   },
 };

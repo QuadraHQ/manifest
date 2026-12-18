@@ -3,6 +3,6 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-16",
   "kv_namespaces": [{ "binding": "CACHE" }],
-  // Keep in step with REFRESH_MS in src/cache.ts.
-  "triggers": { "crons": ["0 */4 * * *"] }
+  // One cron per group in SCHEDULES (src/index.ts); src/schedules.test.ts checks they match.
+  "triggers": { "crons": ["0 */4 * * *", "*/30 * * * *"] }
 }
