@@ -9,7 +9,6 @@ This is an HTTP server that serves as a manifest for certain components of Quadr
 
 You need two things:
 
-- GitHub API key
 - Google AAS token
 
 Then clone the repository:
@@ -18,7 +17,7 @@ Then clone the repository:
 git clone https://github.com/QuadraHQ/manifest quadra-manifest && cd quadra-manifest
 ```
 
-Add the two keys you've gotten previously into the .env file, copying it from .env.example beforehand:
+Add the AAS key you've gotten previously into the .env file, copying it from .env.example beforehand:
 
 ```sh
 cp .env.example .env
