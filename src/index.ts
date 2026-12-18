@@ -56,7 +56,7 @@ export function sources(env: Env): Record<Group, Record<string, Source>> {
   const roblox = (arch: Arch): Source => async () =>
     JSON.stringify(await robloxApk(arch, need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN")));
   return {
-    rosemary: { rosemary: () => latestRelease(need(env, "GITHUB_TOKEN")) },
+    rosemary: { rosemary: () => latestRelease(env.GITHUB_TOKEN) },
     roblox: Object.fromEntries(Object.keys(ARCHES).map((a) => [`roblox:${a}`, roblox(a as Arch)])),
   };
 }

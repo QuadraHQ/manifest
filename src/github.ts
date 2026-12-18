@@ -1,7 +1,7 @@
-export async function latestRelease(token: string): Promise<string> {
+export async function latestRelease(token?: string): Promise<string> {
   const res = await fetch("https://api.github.com/repos/QuadraHQ/rosemary-fork/releases/latest", {
     headers: {
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       Accept: "application/vnd.github+json",
       "User-Agent": "quadra-manifest",
     },
