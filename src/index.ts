@@ -1,3 +1,4 @@
+import { cached, refreshAll, type Source, type Store } from "./cache";
 import { latestRelease } from "./github";
 import { ARCHES, robloxApk, type Arch } from "./play";
 
@@ -6,6 +7,8 @@ export interface Env {
   GOOGLE_EMAIL?: string;
   GOOGLE_AAS_TOKEN?: string;
 }
+
+type WorkerEnv = Env & { CACHE: Store };
 
 type Handler = (req: Request) => Promise<Response>;
 
@@ -38,23 +41,35 @@ function guard(handler: Handler): Handler {
   };
 }
 
+export function sources(env: Env): Record<string, Source> {
+  const roblox = (arch: Arch): Source => async () =>
+    JSON.stringify(await robloxApk(arch, need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN")));
+  return {
+    rosemary: () => latestRelease(need(env, "GITHUB_TOKEN")),
+    ...Object.fromEntries(Object.keys(ARCHES).map((a) => [`roblox:${a}`, roblox(a as Arch)])),
+  };
+}
+
+const json = (body: string) => new Response(body, { headers: { "Content-Type": "application/json" } });
+
 export const notFound = () => Response.json({ error: "not found" }, { status: 404 });
 
-export function routes(env: Env): Record<string, { GET: Handler }> {
+export function routes(env: Env, store: Store): Record<string, { GET: Handler }> {
+  const source = sources(env);
+  const serve = (key: string) => cached(store, key, source[key]!).then(json);
   return {
-    "/rosemary/latest": { GET: guard(() => latestRelease(need(env, "GITHUB_TOKEN"))) },
-    "/roblox/apk": {
-      GET: guard(async (req) =>
-        Response.json(await robloxApk(arch(req), need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN"))),
-      ),
-    },
+    "/rosemary/latest": { GET: guard(() => serve("rosemary")) },
+    "/roblox/apk": { GET: guard(async (req) => serve(`roblox:${arch(req)}`)) },
   };
 }
 
 export default {
-  fetch(req: Request, env: Env): Promise<Response> | Response {
-    const route = routes(env)[new URL(req.url).pathname];
+  fetch(req: Request, env: WorkerEnv): Promise<Response> | Response {
+    const route = routes(env, env.CACHE)[new URL(req.url).pathname];
     const handler = route?.[req.method as keyof typeof route];
     return handler ? handler(req) : notFound();
+  },
+  scheduled(_controller: unknown, env: WorkerEnv, ctx: { waitUntil(promise: Promise<unknown>): void }): void {
+    ctx.waitUntil(refreshAll(env.CACHE, sources(env)));
   },
 };

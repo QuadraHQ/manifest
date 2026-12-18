@@ -1,4 +1,4 @@
-export async function latestRelease(token: string): Promise<Response> {
+export async function latestRelease(token: string): Promise<string> {
   const res = await fetch("https://api.github.com/repos/QuadraHQ/rosemary-fork/releases/latest", {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -7,5 +7,5 @@ export async function latestRelease(token: string): Promise<Response> {
     },
   });
   if (!res.ok) throw new Error(`GitHub ${res.status}: ${await res.text()}`);
-  return new Response(res.body, { headers: { "Content-Type": "application/json" } });
+  return res.text();
 }
