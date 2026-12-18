@@ -4,8 +4,15 @@ import { all, encode, int, str, type Field } from "./proto";
 const BASE = "https://android.clients.google.com";
 const PACKAGE = "com.roblox.client";
 const SIGNATURE = "38918a453d07199354f8b19af05ec6562ced5788";
+export const ARCHES = {
+  x86_64: { abis: ["x86_64", "x86"], split: "config.x86_64" },
+  arm64: { abis: ["arm64-v8a", "armeabi-v7a", "armeabi"], split: "config.arm64_v8a" },
+} as const;
+
+export type Arch = keyof typeof ARCHES;
+
 const AUTH_UA = `GoogleAuth/1.4 (${d["Build.DEVICE"]} ${d["Build.ID"]})`;
-const FINSKY_UA = `Android-Finsky/${d["Vending.versionString"]} (${[
+const finskyUa = (arch: Arch) => `Android-Finsky/${d["Vending.versionString"]} (${[
   "api=3",
   `versionCode=${d["Vending.version"]}`,
   `sdk=${d["Build.VERSION.SDK_INT"]}`,
@@ -16,7 +23,7 @@ const FINSKY_UA = `Android-Finsky/${d["Vending.versionString"]} (${[
   `model=${d["Build.MODEL"]}`,
   `buildId=${d["Build.ID"]}`,
   "isWideScreen=0",
-  `supportedAbis=${d.Platforms.join(";")}`,
+  `supportedAbis=${ARCHES[arch].abis.join(";")}`,
 ].join(",")})`;
 
 const DELIVERY_STATUS: Record<string, string> = {
@@ -26,7 +33,7 @@ const DELIVERY_STATUS: Record<string, string> = {
   "9": "app not supported on this device",
 };
 
-const deviceConfig: Field[] = [
+const deviceConfig = (arch: Arch): Field[] => [
   [1, Number(d.TouchScreen)],
   [2, Number(d.Keyboard)],
   [3, Number(d.Navigation)],
@@ -37,7 +44,7 @@ const deviceConfig: Field[] = [
   [8, Number(d["GL.Version"])],
   ...d.SharedLibraries.map((v): Field => [9, v]),
   ...d.Features.map((v): Field => [10, v]),
-  ...d.Platforms.map((v): Field => [11, v]),
+  ...ARCHES[arch].abis.map((v): Field => [11, v]),
   [12, Number(d["Screen.Width"])],
   [13, Number(d["Screen.Height"])],
   ...d.Locales.map((v): Field => [14, v]),
@@ -49,7 +56,7 @@ const deviceConfig: Field[] = [
   ...d.Features.map((v): Field => [26, [[1, v], [2, 0]]]),
 ];
 
-type Session = { gsfId: string; checkinToken: string; deviceConfigToken: string; authToken: string };
+type Session = { arch: Arch; gsfId: string; checkinToken: string; deviceConfigToken: string; authToken: string };
 
 export type Apk = { versionCode: number; base: string; config: { name: string; url: string } };
 
@@ -68,7 +75,7 @@ function fdfe(s: Session, path: string, init: RequestInit = {}): Promise<Uint8Ar
     ...init,
     headers: {
       Authorization: `Bearer ${s.authToken}`,
-      "User-Agent": FINSKY_UA,
+      "User-Agent": finskyUa(s.arch),
       "X-DFE-Device-Id": s.gsfId,
       "Accept-Language": "en-US",
       "X-DFE-Client-Id": "am-android-google",
@@ -86,7 +93,7 @@ function fdfe(s: Session, path: string, init: RequestInit = {}): Promise<Uint8Ar
   });
 }
 
-async function checkin(): Promise<Pick<Session, "gsfId" | "checkinToken">> {
+async function checkin(arch: Arch): Promise<Pick<Session, "gsfId" | "checkinToken">> {
   const res = await call(`${BASE}/checkin`, {
     method: "POST",
     headers: { app: "com.google.android.gms", "User-Agent": AUTH_UA, "Content-Type": "application/x-protobuffer" },
@@ -118,7 +125,7 @@ async function checkin(): Promise<Pick<Session, "gsfId" | "checkinToken">> {
       [6, "en_US"],
       [12, d.TimeZone],
       [14, 3],
-      [18, deviceConfig],
+      [18, deviceConfig(arch)],
       [20, 0],
     ]),
   });
@@ -128,7 +135,7 @@ async function checkin(): Promise<Pick<Session, "gsfId" | "checkinToken">> {
 }
 
 async function uploadDeviceConfig(s: Session): Promise<string> {
-  const res = await fdfe(s, "uploadDeviceConfig", { method: "POST", body: encode([[1, deviceConfig]]) });
+  const res = await fdfe(s, "uploadDeviceConfig", { method: "POST", body: encode([[1, deviceConfig(s.arch)]]) });
   const token = str(res, 1, 28, 1);
   if (!token) throw new Error("uploadDeviceConfig: no token");
   return token;
@@ -163,8 +170,8 @@ async function oauthToken(email: string, aasToken: string, gsfId: string): Promi
   return auth;
 }
 
-async function login(email: string, aasToken: string): Promise<Session> {
-  const s = { ...(await checkin()), deviceConfigToken: "", authToken: "" };
+async function login(arch: Arch, email: string, aasToken: string): Promise<Session> {
+  const s = { arch, ...(await checkin(arch)), deviceConfigToken: "", authToken: "" };
   s.deviceConfigToken = await uploadDeviceConfig(s);
   s.authToken = await oauthToken(email, aasToken, s.gsfId);
   return s;
@@ -206,26 +213,26 @@ async function apk(s: Session): Promise<Apk> {
   const base = str(res, 1, 21, 2, 3);
   if (!base) throw new Error("delivery: no download url");
   const splits = all(res, 1, 21, 2, 15).map((split) => ({ name: str(split, 1) ?? "", url: str(split, 5) ?? "" }));
-  const config = splits.find((s) => s.name === "config.x86_64") ?? splits.find((s) => s.name.startsWith("config.x86"));
-  if (!config) throw new Error(`delivery: no config.x86 split in [${splits.map((s) => s.name)}]`);
+  const config = splits.find((split) => split.name === ARCHES[s.arch].split);
+  if (!config) throw new Error(`delivery: no ${ARCHES[s.arch].split} split in [${splits.map((split) => split.name)}]`);
   return { versionCode: Number(versionCode), base, config };
 }
 
-let session: Promise<Session> | undefined;
+const sessions: Partial<Record<Arch, Promise<Session>>> = {};
 
-function currentSession(email: string, aasToken: string): Promise<Session> {
-  return (session ??= login(email, aasToken).catch((e) => {
-    session = undefined;
+function currentSession(arch: Arch, email: string, aasToken: string): Promise<Session> {
+  return (sessions[arch] ??= login(arch, email, aasToken).catch((e) => {
+    delete sessions[arch];
     throw e;
   }));
 }
 
-export async function robloxApk(email: string, aasToken: string): Promise<Apk> {
+export async function robloxApk(arch: Arch, email: string, aasToken: string): Promise<Apk> {
   try {
-    return await apk(await currentSession(email, aasToken));
+    return await apk(await currentSession(arch, email, aasToken));
   } catch (e) {
     if (!(e instanceof Unauthorized)) throw e;
-    session = undefined;
-    return apk(await currentSession(email, aasToken));
+    delete sessions[arch];
+    return apk(await currentSession(arch, email, aasToken));
   }
 }

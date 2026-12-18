@@ -1,5 +1,5 @@
 import { latestRelease } from "./github";
-import { robloxApk } from "./play";
+import { ARCHES, robloxApk, type Arch } from "./play";
 
 export interface Env {
   GITHUB_TOKEN?: string;
@@ -7,23 +7,33 @@ export interface Env {
   GOOGLE_AAS_TOKEN?: string;
 }
 
-type Handler = () => Promise<Response>;
+type Handler = (req: Request) => Promise<Response>;
 
-class MissingEnv extends Error {}
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
 
 function need(env: Env, key: keyof Env): string {
   const value = env[key];
-  if (!value) throw new MissingEnv(`${key} is not set`);
+  if (!value) throw new HttpError(500, `${key} is not set`);
   return value;
 }
 
+function arch(req: Request): Arch {
+  const value = new URL(req.url).searchParams.get("arch") ?? "x86_64";
+  if (!Object.hasOwn(ARCHES, value)) throw new HttpError(400, `arch must be one of ${Object.keys(ARCHES).join(", ")}`);
+  return value as Arch;
+}
+
 function guard(handler: Handler): Handler {
-  return async () => {
+  return async (req) => {
     try {
-      return await handler();
+      return await handler(req);
     } catch (e) {
       const error = e instanceof Error ? e.message : String(e);
-      return Response.json({ error }, { status: e instanceof MissingEnv ? 500 : 502 });
+      return Response.json({ error }, { status: e instanceof HttpError ? e.status : 502 });
     }
   };
 }
@@ -34,7 +44,9 @@ export function routes(env: Env): Record<string, { GET: Handler }> {
   return {
     "/rosemary/latest": { GET: guard(() => latestRelease(need(env, "GITHUB_TOKEN"))) },
     "/roblox/apk": {
-      GET: guard(async () => Response.json(await robloxApk(need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN")))),
+      GET: guard(async (req) =>
+        Response.json(await robloxApk(arch(req), need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN"))),
+      ),
     },
   };
 }
@@ -43,6 +55,6 @@ export default {
   fetch(req: Request, env: Env): Promise<Response> | Response {
     const route = routes(env)[new URL(req.url).pathname];
     const handler = route?.[req.method as keyof typeof route];
-    return handler ? handler() : notFound();
+    return handler ? handler(req) : notFound();
   },
 };

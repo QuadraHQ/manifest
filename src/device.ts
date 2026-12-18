@@ -1,5 +1,5 @@
 // Pixel Tablet identity. Features follow AOSP frameworks/native/data/etc/tablet_core_hardware.xml (Apache-2.0).
-// Platforms are x86_64,x86 so Play serves the config.x86_64 split.
+// Platforms come from ARCHES in play.ts; phone profiles only get config.arm64_v8a.
 export const device = {
   "Build.BOOTLOADER": "tangorpro-1.0-9883529",
   "Build.BRAND": "google",
@@ -95,7 +95,6 @@ export const device = {
   "Keyboard": "1",
   "Locales": ["en", "en_US"],
   "Navigation": "1",
-  "Platforms": ["x86_64", "x86"],
   "Roaming": "mobile-notroaming",
   "Screen.Density": "320",
   "Screen.Height": "2560",
