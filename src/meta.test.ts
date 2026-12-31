@@ -3,7 +3,6 @@ import { memoryStore, refreshAll } from "./cache";
 import { routes, sources } from "./index";
 
 const TOKEN = "FRLtestToken123";
-const SIGNED = "https://securecdn-abc1-1.oculus.com/file.apk?sig=xyz";
 const realFetch = globalThis.fetch;
 
 afterEach(() => {
@@ -16,57 +15,38 @@ const channel = (channel_name: string, id: string, version_code: number) => ({
   latest_supported_binary: { id, version_code },
 });
 const live = () => channels(channel("BETA", "111", 99), channel("LIVE", "222", 42));
-const redirect = (location: string) => new Response(null, { status: 302, headers: { location } });
-const file = () => new Response("P", { status: 206, headers: { "content-type": "application/vnd.android.package-archive" } });
 
-function meta(graphql: () => Response, download: (url: URL) => Response) {
-  const downloads: URL[] = [];
+function meta(graphql: () => Response) {
+  const hosts: string[] = [];
   globalThis.fetch = (async (input: string | URL | Request) => {
-    const url = new URL(input instanceof Request ? input.url : input);
-    if (url.host === "graph.oculus.com") return graphql();
-    downloads.push(url);
-    return download(url);
+    hosts.push(new URL(input instanceof Request ? input.url : input).host);
+    return graphql();
   }) as typeof fetch;
-  return downloads;
+  return hosts;
 }
 
 const get = (query: string, env = { META_ACCESS_TOKEN: TOKEN }, cache = memoryStore()) =>
   routes(env, cache)["/roblox/apk"]!.GET(new Request(`http://localhost/roblox/apk${query}`));
 
-test("store=meta returns the live build at a url that works without the token", async () => {
-  const downloads = meta(live, (url) => (url.href === SIGNED ? file() : redirect(SIGNED)));
+test("store=meta returns the live build id without downloading it", async () => {
+  const hosts = meta(live);
   const cache = memoryStore();
   const res = await get("?store=meta", undefined, cache);
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ versionCode: 42, base: SIGNED });
-  expect(downloads[0]!.searchParams.get("id")).toBe("222");
+  expect(await res.json()).toEqual({ versionCode: 42, binaryId: "222" });
+  expect(hosts).toEqual(["graph.oculus.com"]);
   expect(await cache.get("roblox:meta")).not.toContain(TOKEN);
 });
 
-const refused: [string, () => Response, (url: URL) => Response][] = [
-  ["the token url serves the file itself", live, file],
-  [
-    "the redirect still carries the token",
-    live,
-    (url) => (url.host === "regional.oculus.com" ? file() : redirect(`https://regional.oculus.com/f?t=${TOKEN}`)),
-  ],
-  [
-    "the redirect ends at a login page",
-    live,
-    (url) =>
-      url.host === "auth.oculus.com"
-        ? new Response("<html>", { headers: { "content-type": "text/html" } })
-        : redirect("https://auth.oculus.com/login"),
-  ],
-  ["the download is unauthorized", live, () => new Response(null, { status: 401 })],
-  ["graphql echoes the token", () => new Response(`bad token ${TOKEN}`, { status: 400 }), file],
-  ["graphql answers 200 with errors", () => Response.json({ errors: [{ message: `denied ${TOKEN}` }] }), file],
-  ["there is no live build", () => channels(channel("BETA", "111", 99)), file],
+const refused: [string, () => Response][] = [
+  ["graphql echoes the token", () => new Response(`bad token ${TOKEN}`, { status: 400 })],
+  ["graphql answers 200 with errors", () => Response.json({ errors: [{ message: `denied ${TOKEN}` }] })],
+  ["there is no live build", () => channels(channel("BETA", "111", 99))],
 ];
 
-for (const [name, graphql, download] of refused) {
+for (const [name, graphql] of refused) {
   test(`store=meta answers 502 without the token when ${name}`, async () => {
-    meta(graphql, download);
+    meta(graphql);
     const cache = memoryStore();
     const res = await get("?store=meta", undefined, cache);
     const body = await res.text();
@@ -78,7 +58,7 @@ for (const [name, graphql, download] of refused) {
 }
 
 test("a failed refresh logs no token", async () => {
-  meta(() => new Response(`bad token ${TOKEN}`, { status: 400 }), file);
+  meta(() => new Response(`bad token ${TOKEN}`, { status: 400 }));
   const log = spyOn(console, "error").mockImplementation(() => {});
   try {
     await refreshAll(memoryStore(), { "roblox:meta": sources({ META_ACCESS_TOKEN: TOKEN }).roblox["roblox:meta"]! });

@@ -1,6 +1,6 @@
 import { cached, refreshAll, type Source, type Store } from "./cache";
 import { latestRelease } from "./github";
-import { robloxQuestApk } from "./meta";
+import { robloxQuestBuild } from "./meta";
 import { ARCHES, robloxApk, type Arch } from "./play";
 
 export interface Env {
@@ -70,7 +70,7 @@ export function sources(env: Env): Record<Group, Record<string, Source>> {
     rosemary: { rosemary: () => latestRelease(env.GITHUB_TOKEN) },
     roblox: {
       ...Object.fromEntries(Object.keys(ARCHES).map((a) => [`roblox:${a}`, roblox(a as Arch)])),
-      "roblox:meta": async () => JSON.stringify(await robloxQuestApk(need(env, "META_ACCESS_TOKEN"))),
+      "roblox:meta": async () => JSON.stringify(await robloxQuestBuild(need(env, "META_ACCESS_TOKEN"))),
     },
   };
 }

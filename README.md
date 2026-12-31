@@ -32,23 +32,37 @@ bun run dev
 
 ## Android APK
 
-`GET /roblox/apk` returns the version code and download URLs of the Roblox APK.
+`GET /roblox/apk` returns the version code of the Roblox APK and what a client needs to download it.
 
 | Parameter | Values | Default |
 | --- | --- | --- |
 | `store` | `play` for Google Play, `meta` for the Quest build | `play` |
 | `arch` | `x86_64`, `arm64` (the Quest build is `arm64` only) | `x86_64`, or `arm64` when `store=meta` |
 
-The Quest build is a single APK, so `store=meta` returns `versionCode` and `base` without `config`.
+### Quest build
 
-The server never returns a URL that contains the Meta token. If Meta offers no other URL for the file, `store=meta` answers 502.
+`store=meta` returns the build id instead of URLs:
+
+```json
+{ "versionCode": 27600, "binaryId": "30072048175812097" }
+```
+
+Meta has no download URL that works without an account token, so each client downloads the APK with its user's own token:
+
+```
+GET https://securecdn.oculus.com/binaries/download/?id=<binaryId>
+Authorization: Bearer <the user's Meta access token>
+```
+
+The user's account needs to have Roblox from the [Meta store](https://www.meta.com/experiences/roblox/5804350719675181/), which is free. Keep the user's token on their device. This server does not need it.
 
 ### Meta access token
 
-1. Get Roblox from the [Meta store](https://www.meta.com/experiences/roblox/5804350719675181/) with the account you want to use. It is free.
-2. Log in to [secure.oculus.com](https://secure.oculus.com) with the same account.
-3. In the browser's developer tools, copy the value of the `oc_ac_at` cookie for `oculus.com`.
-4. Set it as `META_ACCESS_TOKEN` in `.env`.
+The server uses its own token, only to look up the latest build.
+
+1. Log in to [secure.oculus.com](https://secure.oculus.com).
+2. In the browser's developer tools, copy the value of the `oc_ac_at` cookie for `oculus.com`.
+3. Set it as `META_ACCESS_TOKEN` in `.env`.
 
 Anyone who has this token can act as your account. The server cannot renew it, so replace it when `store=meta` starts to answer that the token expired.
 
