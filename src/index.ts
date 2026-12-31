@@ -1,11 +1,13 @@
 import { cached, refreshAll, type Source, type Store } from "./cache";
 import { latestRelease } from "./github";
+import { robloxQuestApk } from "./meta";
 import { ARCHES, robloxApk, type Arch } from "./play";
 
 export interface Env {
   GITHUB_TOKEN?: string;
   GOOGLE_EMAIL?: string;
   GOOGLE_AAS_TOKEN?: string;
+  META_ACCESS_TOKEN?: string;
 }
 
 type WorkerEnv = Env & { CACHE: Store };
@@ -28,6 +30,15 @@ function arch(req: Request): Arch {
   const value = new URL(req.url).searchParams.get("arch") ?? "x86_64";
   if (!Object.hasOwn(ARCHES, value)) throw new HttpError(400, `arch must be one of ${Object.keys(ARCHES).join(", ")}`);
   return value as Arch;
+}
+
+function robloxKey(req: Request): string {
+  const params = new URL(req.url).searchParams;
+  const store = params.get("store") ?? "play";
+  if (store === "play") return `roblox:${arch(req)}`;
+  if (store !== "meta") throw new HttpError(400, "store must be one of play, meta");
+  if ((params.get("arch") ?? "arm64") !== "arm64") throw new HttpError(400, "arch must be arm64 when store is meta");
+  return "roblox:meta";
 }
 
 function guard(handler: Handler): Handler {
@@ -57,7 +68,10 @@ export function sources(env: Env): Record<Group, Record<string, Source>> {
     JSON.stringify(await robloxApk(arch, need(env, "GOOGLE_EMAIL"), need(env, "GOOGLE_AAS_TOKEN")));
   return {
     rosemary: { rosemary: () => latestRelease(env.GITHUB_TOKEN) },
-    roblox: Object.fromEntries(Object.keys(ARCHES).map((a) => [`roblox:${a}`, roblox(a as Arch)])),
+    roblox: {
+      ...Object.fromEntries(Object.keys(ARCHES).map((a) => [`roblox:${a}`, roblox(a as Arch)])),
+      "roblox:meta": async () => JSON.stringify(await robloxQuestApk(need(env, "META_ACCESS_TOKEN"))),
+    },
   };
 }
 
@@ -70,7 +84,7 @@ export function routes(env: Env, store: Store): Record<string, { GET: Handler }>
   const serve = (key: string) => cached(store, key, source[key]!).then(json);
   return {
     "/rosemary/latest": { GET: guard(() => serve("rosemary")) },
-    "/roblox/apk": { GET: guard(async (req) => serve(`roblox:${arch(req)}`)) },
+    "/roblox/apk": { GET: guard(async (req) => serve(robloxKey(req))) },
   };
 }
 
